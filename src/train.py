@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from torchmetrics.image.fid import FrechetInceptionDistance
 import torch
 import typer
 from PIL import Image
@@ -104,6 +105,8 @@ class DecoderTrainer(pl.LightningModule):
 
         self.automatic_optimization = False
 
+        self.fid = FrechetInceptionDistance(normalize=True)
+
     def forward(self, latent):
         return self.decoder(latent)
 
@@ -145,6 +148,9 @@ class DecoderTrainer(pl.LightningModule):
         latent, image = batch
         _, _, reconstruction = self.common_step(batch, split="val")
 
+        self.fid.update(image, real=True)
+        self.fid.update(reconstruction, real=False)
+
         if batch_idx % self.save_freq == 0:
             img_pair = torch.cat([image[0], reconstruction[0]], dim=-1)
             img_pair = img_pair.permute(1, 2, 0)
@@ -155,6 +161,11 @@ class DecoderTrainer(pl.LightningModule):
             )
             img_pair = (np.asarray(img_pair) * 255).round().astype("uint8")
             Image.fromarray(img_pair).save(save_path)
+
+    def on_validation_epoch_end(self):
+        fid_score = self.fid.compute()
+        self.log("val_fid", fid_score, prog_bar=True)
+        self.fid.reset()
 
     def configure_optimizers(self):
         opt_decoder = torch.optim.AdamW(
