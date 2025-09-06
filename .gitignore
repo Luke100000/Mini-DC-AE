@@ -16,3 +16,5 @@ decoder-model-nano
 logs
 outputs
 lightning_logs
+imagenet
+imagenet_latents

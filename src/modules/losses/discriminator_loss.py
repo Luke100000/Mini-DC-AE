@@ -64,9 +64,13 @@ class GeneralLPIPSWithDiscriminator(nn.Module):
             p_loss = torch.tensor(0.0, requires_grad=True)
 
         # Generator adversarial loss
-        logits_discriminator = self.discriminator(reconstructions.contiguous())
-        d_weight = min(1.0, global_step / self.discriminator_iter_start)
-        g_adv_loss = -torch.mean(logits_discriminator) * d_weight
+        if self.disc_weight > 0:
+            logits_discriminator = self.discriminator(reconstructions.contiguous())
+            d_weight = min(1.0, global_step / self.discriminator_iter_start)
+            g_adv_loss = -torch.mean(logits_discriminator) * d_weight
+        else:
+            g_adv_loss = torch.tensor(0.0, requires_grad=True)
+            d_weight = 0.0
 
         rec_loss = torch.mean(rec_loss)
         p_loss = torch.mean(p_loss)
@@ -75,9 +79,12 @@ class GeneralLPIPSWithDiscriminator(nn.Module):
         )
 
         # Discriminator loss
-        logits_real = self.discriminator(inputs.contiguous().detach())
-        logits_fake = self.discriminator(reconstructions.contiguous().detach())
-        d_loss = self.disc_loss(logits_real, logits_fake) * d_weight
+        if self.disc_weight == 0:
+            logits_real = self.discriminator(inputs.contiguous().detach())
+            logits_fake = self.discriminator(reconstructions.contiguous().detach())
+            d_loss = self.disc_loss(logits_real, logits_fake) * d_weight
+        else:
+            d_loss = torch.tensor(0.0, requires_grad=True)
 
         # Logging
         log = {
@@ -85,8 +92,6 @@ class GeneralLPIPSWithDiscriminator(nn.Module):
             "loss/perceptual": p_loss.detach(),
             "loss/adversarial": g_adv_loss.detach(),
             "loss/adversarial_weight": d_weight,
-            "logits/real": logits_real.detach().mean(),
-            "logits/fake": logits_fake.detach().mean(),
         }
 
         return g_loss, d_loss, log

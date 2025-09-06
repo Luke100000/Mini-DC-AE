@@ -83,19 +83,19 @@ class DecoderTrainer(pl.LightningModule):
     def __init__(
         self,
         decoder: Decoder,
-        lr: float = 1e-4,
         save_dir: str = "outputs",
         save_freq: int = 4,
+        refinement_phase: bool = False,
     ):
         super().__init__()
 
         self.decoder = decoder
-        self.lr = lr
+        self.refinement_phase = refinement_phase
 
         self.criterion = GeneralLPIPSWithDiscriminator(
             perceptual_weight=0.25,
-            disc_start=50000,
-            disc_weight=1.0,
+            disc_start=10000,
+            disc_weight=0.25 if refinement_phase else 0,
         )
 
         self.save_dir = save_dir
@@ -136,9 +136,10 @@ class DecoderTrainer(pl.LightningModule):
         g_opt.step()
 
         # Discriminator
-        d_opt.zero_grad()
-        self.manual_backward(d_loss)
-        d_opt.step()
+        if self.refinement_phase:
+            d_opt.zero_grad()
+            self.manual_backward(d_loss)
+            d_opt.step()
 
     def validation_step(self, batch, batch_idx):
         latent, image = batch
@@ -158,15 +159,15 @@ class DecoderTrainer(pl.LightningModule):
     def configure_optimizers(self):
         opt_decoder = torch.optim.AdamW(
             self.decoder.parameters(),
-            lr=self.lr,
-            betas=(0.9, 0.999),
+            lr=6.4e-5 if self.refinement_phase else 5.4e-5,
+            betas=(0.5, 0.9) if self.refinement_phase else (0.9, 0.999),
             weight_decay=0.1,
         )
         opt_discriminator = torch.optim.AdamW(
             self.criterion.get_trainable_parameters(),
-            lr=self.lr,
+            lr=1e-4,
             betas=(0.9, 0.999),
-            weight_decay=0.1,
+            weight_decay=1e-2,
         )
         return [opt_decoder, opt_discriminator]
 
@@ -194,7 +195,7 @@ def train(
         "bf16-mixed", help="Training precision", show_default=True
     ),
     checkpoint_path: Optional[Path] = typer.Option(
-        ...,
+        None,
         exists=True,
         file_okay=True,
         readable=True,
@@ -203,6 +204,7 @@ def train(
     batch_size: int = typer.Option(16, min=1),
     image_size: int = typer.Option(256, help="Image size"),
     epochs: int = typer.Option(100, help="Training epochs"),
+    refinement_phase: bool = typer.Option(False, help="Use refinement phase with GAN"),
 ):
     # Load data
     dataset = LatentImageDataset(images_dir, latents_dir, image_size=image_size)
@@ -220,14 +222,26 @@ def train(
     # Create decoder only
     decoder = get_ae().decoder
 
+    if refinement_phase:
+        # freeze everything
+        for param in decoder.parameters():
+            param.requires_grad = False
+
+        # unfreeze the last block
+        for param in decoder.up_blocks[-1].parameters():
+            param.requires_grad = True
+
     if checkpoint_path is not None:
         # Continue from a checkpoint
         model = DecoderTrainer.load_from_checkpoint(
-            checkpoint_path, decoder=decoder, strict=False
+            checkpoint_path,
+            strict=False,
+            decoder=decoder,
+            refinement_phase=refinement_phase,
         )
     else:
         # Wrap into LightningModule for training
-        model = DecoderTrainer(decoder)
+        model = DecoderTrainer(decoder, refinement_phase=refinement_phase)
 
     # Save the best model
     checkpoint_callback = ModelCheckpoint(

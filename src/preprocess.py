@@ -43,14 +43,14 @@ app = typer.Typer(add_completion=False, no_args_is_help=True)
 @app.command()
 def build_latents(
     images_dir: Path = typer.Option(
-        ...,
+        "imagenet",
         exists=True,
         file_okay=False,
         readable=True,
         help="Nested image dataset root",
     ),
     latents_dir: Path = typer.Option(
-        ...,
+        "imagenet_latents",
         file_okay=False,
         help="Output directory for latent dataset (.npz per image)",
     ),
