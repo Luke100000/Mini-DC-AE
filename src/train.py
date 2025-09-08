@@ -64,7 +64,7 @@ def get_ae():
         ),
         decoder_block_types="ResBlock",
         encoder_block_out_channels=(128, 256, 512, 512, 1024, 1024),
-        decoder_block_out_channels=(32, 64, 128, 128, 256, 256),
+        decoder_block_out_channels=(48, 96, 192, 192, 384, 384),
         encoder_layers_per_block=(2, 2, 2, 3, 3, 3),
         decoder_layers_per_block=(0, 2, 4, 3, 3, 3),
         encoder_qkv_multiscales=((), (), (), (5,), (5,), (5,)),
@@ -96,7 +96,7 @@ class DecoderTrainer(pl.LightningModule):
         self.criterion = GeneralLPIPSWithDiscriminator(
             perceptual_weight=0.25,
             disc_start=10000,
-            disc_weight=0.25 if refinement_phase else 0,
+            disc_weight=0.01 if refinement_phase else 0,
         )
 
         self.save_dir = save_dir

@@ -79,10 +79,10 @@ class GeneralLPIPSWithDiscriminator(nn.Module):
         )
 
         # Discriminator loss
-        if self.disc_weight == 0:
+        if self.disc_weight > 0:
             logits_real = self.discriminator(inputs.contiguous().detach())
             logits_fake = self.discriminator(reconstructions.contiguous().detach())
-            d_loss = self.disc_loss(logits_real, logits_fake) * d_weight
+            d_loss = self.disc_loss(logits_real, logits_fake)
         else:
             d_loss = torch.tensor(0.0, requires_grad=True)
 
